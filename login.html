@@ -76,6 +76,22 @@
       const submit = form.querySelector("button");
       const googleButton = form.querySelector(".google-auth-btn");
       const facebookButton = form.querySelector(".facebook-auth-btn");
+      const returnTo = window.authApi.getSafeInternalReturnTo(
+        new URLSearchParams(window.location.search).get("returnTo"),
+      );
+      if (new URLSearchParams(window.location.search).has("returnTo")) {
+        window.authApi
+          .getSession()
+          .then(async (session) => {
+            if (
+              session?.user &&
+              (await window.authApi.ensureLoginSecurity(session, { force: true }))
+            ) {
+              window.location.replace(returnTo);
+            }
+          })
+          .catch((error) => console.error("Unable to restore login redirect", error));
+      }
 
       googleButton.addEventListener("click", async () => {
         if (googleButton.disabled) return;
@@ -124,7 +140,7 @@
             !(await window.authApi.ensureLoginSecurity(result.session, { force: true }))
           )
             return;
-          window.location.href = "index.html";
+          window.location.replace(returnTo);
         } catch (error) {
           message.className = "auth-message error";
           const errorText = String(error.message || "").toLowerCase();

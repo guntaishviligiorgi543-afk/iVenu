@@ -140,6 +140,45 @@
     }
   }
 
+  function getSupportDeepLink() {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("section") !== "support" && window.location.hash !== "#support") {
+      return null;
+    }
+    return `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  }
+
+  function showSupportAccountMismatch(returnTo) {
+    hideCustomerSupport();
+    form.hidden = true;
+    securityForm.hidden = true;
+    emailForm.hidden = true;
+    deleteButton.hidden = true;
+    editProfileButton.hidden = true;
+    overviewDashboard.hidden = true;
+    document
+      .querySelectorAll(".account-sidebar-item[data-section]")
+      .forEach((button) => {
+        button.disabled = true;
+      });
+    status.textContent =
+      "This Support link requires the customer's account. Please sign out and sign in with the customer account.";
+    message.className = "auth-message error";
+    message.textContent =
+      "You are currently signed in as Support. Sign out to continue securely.";
+    logoutButton.disabled = false;
+    logoutButton.dataset.returnTo = `login.html?returnTo=${encodeURIComponent(returnTo)}`;
+  }
+
+  async function getCurrentSupportRole(session) {
+    const [admin, employee] = await Promise.all([
+      client.rpc("is_current_user_support_admin"),
+      client.rpc("is_current_user_support_employee"),
+    ]);
+    if (admin.error || employee.error) throw admin.error || employee.error;
+    return { admin: admin.data === true, employee: employee.data === true };
+  }
+
   async function refreshCustomerSupportAccess(session) {
     const version = ++supportState.accessVersion;
     try {
@@ -150,13 +189,9 @@
       }
       if (supportState.customerId && supportState.customerId !== session.user.id) hideCustomerSupport();
       // Resolve both authoritative checks before revealing any customer UI.
-      const [admin, employee] = await Promise.all([
-        client.rpc("is_current_user_support_admin"),
-        client.rpc("is_current_user_support_employee"),
-      ]);
+      const { admin, employee } = await getCurrentSupportRole(session);
       if (version !== supportState.accessVersion) return false;
-      if (admin.error || employee.error) throw admin.error || employee.error;
-      if (admin.data !== false || employee.data !== false) {
+      if (admin || employee) {
         hideCustomerSupport();
         return false;
       }
@@ -889,6 +924,13 @@
       return;
     }
     if (!session?.user) {
+      const returnTo = getSupportDeepLink();
+      if (returnTo) {
+        window.location.replace(
+          `login.html?returnTo=${encodeURIComponent(returnTo)}`,
+        );
+        return;
+      }
       hideCustomerSupport();
       status.textContent = "Please sign in to view your account.";
       form.hidden = true;
@@ -905,6 +947,25 @@
       ordersList.textContent = "";
       cartList.textContent = "";
       return;
+    }
+
+    const supportDeepLink = getSupportDeepLink();
+    if (supportDeepLink) {
+      try {
+        const { admin, employee } = await getCurrentSupportRole(session);
+        if (admin || employee) {
+          showSupportAccountMismatch(supportDeepLink);
+          return;
+        }
+      } catch (error) {
+        console.error("Unable to verify Support account context", error);
+        setMessage(
+          "Your account could not be verified. Please try again.",
+          "error",
+          message,
+        );
+        return;
+      }
     }
 
     refreshCustomerSupport(session).catch((error) => {
@@ -1210,7 +1271,7 @@
     logoutButton.querySelector("span").textContent = "Logging out...";
     try {
       const signedOut = await window.authApi.requestSignOut({
-        redirectTo: "index.html",
+        redirectTo: logoutButton.dataset.returnTo || "index.html",
       });
       if (!signedOut) {
         logoutButton.disabled = false;

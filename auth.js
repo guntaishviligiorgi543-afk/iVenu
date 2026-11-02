@@ -66,10 +66,18 @@
   async function signInWithGoogle() {
     window.sessionStorage.setItem(LOGIN_SECURITY_SIGN_IN_INTENT_KEY, "1");
     try {
+      const requestedReturnTo = new URLSearchParams(window.location.search).get(
+        "returnTo",
+      );
+      const redirectTo = requestedReturnTo
+        ? `${window.location.origin}/login.html?returnTo=${encodeURIComponent(
+            getSafeInternalReturnTo(requestedReturnTo),
+          )}`
+        : "https://ivenue.site/";
       const { data, error } = await client.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: "https://ivenue.site/",
+          redirectTo,
         },
       });
       if (error) throw error;
@@ -83,10 +91,18 @@
   async function signInWithFacebook() {
     window.sessionStorage.setItem(LOGIN_SECURITY_SIGN_IN_INTENT_KEY, "1");
     try {
+      const requestedReturnTo = new URLSearchParams(window.location.search).get(
+        "returnTo",
+      );
+      const redirectTo = requestedReturnTo
+        ? `${window.location.origin}/login.html?returnTo=${encodeURIComponent(
+            getSafeInternalReturnTo(requestedReturnTo),
+          )}`
+        : "https://ivenue.site/";
       const { data, error } = await client.auth.signInWithOAuth({
         provider: "facebook",
         options: {
-          redirectTo: "https://ivenue.site/",
+          redirectTo,
         },
       });
       if (error) throw error;
@@ -595,6 +611,9 @@
     }
   };
 
+  const getSafeInternalReturnTo = (requested, fallback = "index.html") =>
+    getSafeLoginSecurityReturnTo(requested, fallback);
+
   async function requestLoginSecurityOtp() {
     return loginSecurityInvoke({ action: "request" });
   }
@@ -738,6 +757,7 @@
     requestPasswordRecoveryOtp,
     verifyPasswordRecoveryOtp,
     ensureLoginSecurity,
+    getSafeInternalReturnTo,
     requestLoginSecurityOtp,
     verifyLoginSecurityOtp,
     establishSignupTrust,
